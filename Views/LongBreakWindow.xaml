@@ -3,9 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="EyeCare - Long Break"
         WindowStyle="None"
-        WindowState="Maximized"
         ResizeMode="NoResize"
-        WindowStartupLocation="CenterScreen"
+        WindowState="Normal"
+        WindowStartupLocation="Manual"
+        ShowActivated="False"
         Topmost="True"
         ShowInTaskbar="False"
         Background="#101E2C">

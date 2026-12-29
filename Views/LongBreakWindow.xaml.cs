@@ -1,8 +1,6 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace EyeCare.Views;
 
@@ -11,12 +9,9 @@ public partial class LongBreakWindow : Window
     private readonly TimeSpan _duration;
     private readonly bool _strictMode;
 
-    private readonly DispatcherTimer _timer;
-    private readonly Stopwatch _stopwatch = new();
-
     private bool _canClose;
 
-    public bool WasSkipped { get; private set; }
+    public event Action? SkipRequested;
 
     public LongBreakWindow(
         TimeSpan duration,
@@ -39,45 +34,17 @@ public partial class LongBreakWindow : Window
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-        _timer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(100)
-        };
-
-        _timer.Tick += OnTimerTick;
-
-        Loaded += OnWindowLoaded;
         Closing += OnWindowClosing;
-        Closed += OnWindowClosed;
 
-        UpdateCountdown(_duration);
+        UpdateCountdown(duration);
     }
 
-    private void OnWindowLoaded(
-        object sender, RoutedEventArgs e)
+    public void UpdateCountdown(TimeSpan remaining)
     {
-        _stopwatch.Start();
-        _timer.Start();
-    }
+        remaining = remaining < TimeSpan.Zero
+            ? TimeSpan.Zero
+            : remaining;
 
-    private void OnTimerTick(
-        object? sender, EventArgs e)
-    {
-        TimeSpan remaining =
-            _duration - _stopwatch.Elapsed;
-
-        if (remaining <= TimeSpan.Zero)
-        {
-            UpdateCountdown(TimeSpan.Zero);
-            FinishBreak(false);
-            return;
-        }
-
-        UpdateCountdown(remaining);
-    }
-
-    private void UpdateCountdown(TimeSpan remaining)
-    {
         long totalSeconds =
             (long)Math.Ceiling(remaining.TotalSeconds);
 
@@ -131,7 +98,8 @@ public partial class LongBreakWindow : Window
         var arc = new ArcSegment
         {
             Point = endPoint,
-            Size = new System.Windows.Size(radius, radius),
+            Size = new System.Windows.Size(
+                radius, radius),
             SweepDirection = SweepDirection.Clockwise,
             IsLargeArc = progress > 0.5
         };
@@ -154,18 +122,7 @@ public partial class LongBreakWindow : Window
         object sender, RoutedEventArgs e)
     {
         if (!_strictMode)
-            FinishBreak(true);
-    }
-
-    private void FinishBreak(bool skipped)
-    {
-        WasSkipped = skipped;
-        _canClose = true;
-
-        _timer.Stop();
-        _stopwatch.Stop();
-
-        Close();
+            SkipRequested?.Invoke();
     }
 
     private void OnWindowClosing(
@@ -174,21 +131,22 @@ public partial class LongBreakWindow : Window
         if (_canClose)
             return;
 
-        if (_strictMode)
-        {
-            e.Cancel = true;
-            return;
-        }
+        e.Cancel = true;
 
-        WasSkipped = true;
+        if (!_strictMode)
+        {
+            // Defer the request until the current
+            // Closing event has finished.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                SkipRequested?.Invoke();
+            }));
+        }
     }
 
-    private void OnWindowClosed(
-        object? sender, EventArgs e)
+    public void CloseBreakWindow()
     {
-        _timer.Stop();
-        _stopwatch.Stop();
-
-        _timer.Tick -= OnTimerTick;
+        _canClose = true;
+        Close();
     }
 }

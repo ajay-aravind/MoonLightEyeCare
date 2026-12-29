@@ -17,6 +17,7 @@ public partial class App : System.Windows.Application
 
     private readonly WindowsStartupService
     _startupService = new();
+    private LongBreakCoordinator? _longBreakCoordinator;
 
     
 
@@ -50,6 +51,10 @@ public partial class App : System.Windows.Application
             Shutdown();
             return;
         }
+        _longBreakCoordinator = new LongBreakCoordinator();
+
+        _longBreakCoordinator.BreakFinished +=
+        OnLongBreakFinished;
 
         _settings = _settingsService.Load();
 
@@ -95,20 +100,26 @@ private void OnBreakRequested(BreakType breakType)
 
 private void ShowLongBreak()
 {
-    var window = new LongBreakWindow(
-        TimeSpan.FromMinutes(
-            _settings.LongBreakDurationMinutes),
-        _settings.StrictMode);
-
-    window.Closed += (_, _) =>
+    try
     {
-        if (window.WasSkipped)
-            _scheduler?.SkipBreak();
-        else
-            _scheduler?.CompleteBreak();
-    };
+        _longBreakCoordinator!.Start(
+            TimeSpan.FromMinutes(
+                _settings.LongBreakDurationMinutes),
+            _settings.StrictMode);
+    }
+    catch (Exception ex)
+    {
+        System.Diagnostics.Debug.WriteLine(
+            $"Failed to start long break: {ex}");
 
-    window.Show();
+        _scheduler?.CompleteBreak();
+
+        System.Windows.MessageBox.Show(
+            $"Unable to display long break: {ex.Message}",
+            "EyeCare",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+    }
 }
 
 private void ShowShortBreak()
@@ -177,10 +188,20 @@ protected override void OnExit(ExitEventArgs e)
 {
     _scheduler?.Dispose();
 
+    _longBreakCoordinator?.Dispose();
+
     _systemTray?.Dispose();
 
     _singleInstance?.Dispose();
 
     base.OnExit(e);
+}
+
+private void OnLongBreakFinished(bool wasSkipped)
+{
+    if (wasSkipped)
+        _scheduler?.SkipBreak();
+    else
+        _scheduler?.CompleteBreak();
 }
 }
